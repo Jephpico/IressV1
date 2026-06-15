@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  name          String
+  phone         String
+  role          UserRole  @default(BARBER)
+  coordinatorId String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  wallet           Wallet?
+  backpack         Backpack?        @relation("AssignedBackpack")
+  coordinator      User?            @relation("CoordinatorRelation", fields: [coordinatorId], references: [id])
+  barbers          User[]           @relation("CoordinatorRelation")
+  payments         Payment[]
+  schedules        Schedule[]
+  notifications    Notification[]
+  coordinatorPayments Payment[]     @relation("CoordinatorPayment")
+
+  @@map("users")
+}
+
+model Backpack {
+  id                String        @id @default(uuid())
+  serialNumber      String        @unique
+  model             String
+  price             Int
+  weeklyPayment     Int
+  totalWeeks        Int
+  assignedTo        String?       @unique
+  assignedDate      DateTime?
+  status            BackpackStatus @default(AVAILABLE)
+  paymentPlan       PaymentPlan   @default(STANDARD)
+  customPrice       Int?
+  customWeeklyPayment Int?
+  customTotalWeeks  Int?
+  initialPayment    Int?
+  remainingBalance  Int?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Relations
+  barber    User?      @relation("AssignedBackpack", fields: [assignedTo], references: [id])
+  payments  Payment[]
+  schedules Schedule[]
+
+  @@map("backpacks")
+}
+
+model Wallet {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  balance        Int      @default(0)
+  totalDeposited Int      @default(0)
+  totalDeducted  Int      @default(0)
+  lastUpdated    DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("wallets")
+}
+
+model Payment {
+  id                 String        @id @default(uuid())
+  userId             String
+  backpackId         String?
+  amount             Int
+  type               PaymentType   @default(DEDUCTION)
+  weekNumber         Int           @default(0)
+  status             PaymentStatus @default(COMPLETED)
+  description        String
+  paidByCoordinatorId String?
+  isCoordinatorPayment Boolean      @default(false)
+  paystackReference  String?
+  createdAt          DateTime      @default(now())
+  processedAt        DateTime?
+
+  // Relations
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backpack    Backpack? @relation(fields: [backpackId], references: [id], onDelete: SetNull)
+  coordinator User?     @relation("CoordinatorPayment", fields: [paidByCoordinatorId], references: [id], onDelete: SetNull)
+
+  @@map("payments")
+}
+
+model Schedule {
+  id            String        @id @default(uuid())
+  userId        String
+  backpackId    String
+  weekNumber    Int
+  amount        Int
+  dueDate       DateTime
+  status        ScheduleStatus @default(PENDING)
+  paymentId     String?
+  penaltyAmount Int           @default(0)
+  createdAt     DateTime      @default(now())
+
+  // Relations
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backpack Backpack @relation(fields: [backpackId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, backpackId, weekNumber])
+  @@map("schedules")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model OTP {
+  id        String   @id @default(uuid())
+  email     String
+  otp       String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@map("otps")
+}
+
+model Settings {
+  id                 String   @id @default(uuid())
+  penaltyRate        Int      @default(5)
+  penaltyGraceDays   Int      @default(3)
+  autoDeductEnabled  Boolean  @default(true)
+  reminderDaysBefore Int      @default(2)
+  updatedAt          DateTime @updatedAt
+
+  @@map("settings")
+}
+
+enum UserRole {
+  ADMIN
+  BARBER
+  COORDINATOR
+}
+
+enum BackpackStatus {
+  AVAILABLE
+  ASSIGNED
+  PAID_OFF
+}
+
+enum PaymentPlan {
+  STANDARD
+  SIX_MONTH
+  CUSTOM
+}
+
+enum PaymentType {
+  DEPOSIT
+  DEDUCTION
+  REFUND
+  LUMP_SUM
+  INITIAL_PAYMENT
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum ScheduleStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+enum NotificationType {
+  PAYMENT_DUE
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  SYSTEM
+  COORDINATOR_PAYMENT
+}
